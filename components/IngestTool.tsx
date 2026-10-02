@@ -26,6 +26,7 @@ export default function IngestTool() {
   const [tokenCounts, setTokenCounts] = useState<Map<string, number>>(new Map());
   const [isEstimating, setIsEstimating] = useState(false);
   const loadIdRef = useRef(0);
+  const attemptedRef = useRef<Set<string>>(new Set());
 
   const includedEntries = useMemo(
     () => entries.filter((e) => !excluded.has(e.path)),
@@ -49,12 +50,16 @@ export default function IngestTool() {
   );
 
   async function applyDefaultExclusions(newEntries: FileEntry[], gitignoreEnabled: boolean) {
-    const gitignoreEntry = newEntries.find((e) => e.path.split('/').pop() === '.gitignore');
+    const root = newEntries[0]?.path.split('/')[0] ?? '';
+    const toRelative = (p: string) => (p.startsWith(`${root}/`) ? p.slice(root.length + 1) : p);
+
+    const gitignoreEntry = newEntries.find((e) => e.path === `${root}/.gitignore`);
     const gitignoreContent = gitignoreEnabled && gitignoreEntry ? await gitignoreEntry.file.text() : undefined;
     const matcher = buildMatcher([], gitignoreContent);
+
     const next = new Set<string>();
     for (const e of newEntries) {
-      if (matcher.ignores(e.path)) next.add(e.path);
+      if (matcher.ignores(toRelative(e.path))) next.add(e.path);
     }
     setExcluded(next);
   }
@@ -81,19 +86,25 @@ export default function IngestTool() {
 
   useEffect(() => {
     const missing = includedEntries.filter(
-      (e) => !looksBinary(e.path, e.file.type) && e.file.size <= maxSizeKB * 1024 && !tokenCounts.has(e.path)
+      (e) =>
+        !looksBinary(e.path, e.file.type) &&
+        e.file.size <= maxSizeKB * 1024 &&
+        !tokenCounts.has(e.path) &&
+        !attemptedRef.current.has(e.path)
     );
     if (missing.length === 0) return;
-    let cancelled = false;
+
+    const loadId = loadIdRef.current;
+    missing.forEach((e) => attemptedRef.current.add(e.path));
+
     void precomputeTokenCounts(missing).then((extra) => {
-      if (cancelled) return;
+      if (loadIdRef.current !== loadId || extra.size === 0) return;
       setTokenCounts((prev) => {
         const next = new Map(prev);
         extra.forEach((v, k) => next.set(k, v));
         return next;
       });
     });
-    return () => { cancelled = true; };
   }, [includedEntries, maxSizeKB, tokenCounts]);
 
   function toggleNode(node: TreeNode) {
@@ -214,15 +225,6 @@ export default function IngestTool() {
 
         <div className="flex items-center justify-between border-t border-ink/10 py-2 font-mono text-[12px]">
           <span>Respect .gitignore</span>
-          <div className="flex items-center justify-between border-t border-ink/10 py-2 font-mono text-[12px]">
-            <span>Show ignored files</span>
-            <input
-              type="checkbox"
-              className="mark"
-              checked={showIgnored}
-              onChange={(e) => setShowIgnored(e.target.checked)}
-            />
-          </div>
           <input
             type="checkbox"
             className="mark"
@@ -231,6 +233,16 @@ export default function IngestTool() {
               setUseGitignore(e.target.checked);
               void applyDefaultExclusions(entries, e.target.checked);
             }}
+          />
+        </div>
+
+        <div className="flex items-center justify-between border-t border-ink/10 py-2 font-mono text-[12px]">
+          <span>Show ignored files</span>
+          <input
+            type="checkbox"
+            className="mark"
+            checked={showIgnored}
+            onChange={(e) => setShowIgnored(e.target.checked)}
           />
         </div>
 

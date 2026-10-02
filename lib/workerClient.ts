@@ -25,16 +25,28 @@ function request<TDone extends WorkerResponse['type']>(
     const w = getWorker();
     if (!w) { reject(new Error('no-worker')); return; }
 
+    function cleanup() {
+      w!.removeEventListener('message', handleMessage);
+      w!.removeEventListener('error', handleError);
+    }
+
+    function handleError() {
+      cleanup();
+      worker = null; // let the next request try a fresh worker
+      reject(new Error('worker-failed'));
+    }
+
     function handleMessage(event: MessageEvent<WorkerResponse>) {
       const res = event.data;
-      if (res.id !== msg.id) return; // reply to a different in-flight request
+      if (res.id !== msg.id) return;
       if (res.type === 'progress') { onProgress?.(res.done, res.total); return; }
-      w!.removeEventListener('message', handleMessage);
+      cleanup();
       if (res.type === 'error') reject(new Error(res.message));
       else if (res.type === doneType) resolve(res as Extract<WorkerResponse, { type: TDone }>);
     }
 
     w.addEventListener('message', handleMessage);
+    w.addEventListener('error', handleError);
     w.postMessage(msg);
   });
 }
