@@ -44,9 +44,9 @@ export default function HistoryList({ onLoad, onError, keepHistory, onKeepHistor
   }
 
   return (
-    <section className="mt-8" aria-labelledby="history-heading">
+    <section aria-labelledby="history-heading">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="history-heading" className="text-sm font-semibold">Recent digests</h2>
+        <h2 id="history-heading" className="text-[22px] font-bold">Recent digests</h2>
         {items.length > 0 && (
           <button onClick={() => void clearHistory().then(refresh)} className="text-xs text-dim underline underline-offset-4 hover:text-ink">Delete all</button>
         )}

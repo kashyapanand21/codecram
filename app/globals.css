@@ -74,3 +74,101 @@ input[type='checkbox'].mark:indeterminate::after {
   outline: 2px solid #D2361C;
   outline-offset: 2px;
 }
+
+
+/* ---------- Codecram design ---------- */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center whitespace-nowrap border-2 border-ink bg-ink px-6 font-semibold text-paper transition-colors;
+  }
+
+  .btn:hover {
+    @apply border-signal bg-signal text-white;
+  }
+
+  .btn:disabled {
+    @apply pointer-events-none opacity-40;
+  }
+
+  .btn-alt {
+    @apply bg-transparent text-ink;
+  }
+
+  .btn-alt:hover {
+    @apply border-ink bg-ink text-paper;
+  }
+
+  .btn-light {
+    @apply border-white bg-white text-ink;
+  }
+
+  .btn-light:hover {
+    @apply border-ink bg-ink text-white;
+  }
+}
+
+.font-mono {
+  font-feature-settings: 'zero';
+}
+
+.modal {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  overflow: auto;
+  border: 2px solid #111110;
+  background: #F5F4EF;
+  color: #111110;
+  box-shadow: 12px 12px 0 #D2361C;
+}
+
+.modal::backdrop {
+  background: rgb(17 17 16 / 0.62);
+}
+
+.modal[open] {
+  animation: pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.sheet {
+  animation: pop 0.24s ease-out;
+}
+
+.drop-in>li {
+  animation: drop-in 0.2s both;
+  animation-delay: calc(min(var(--i), 12) * 25ms);
+}
+
+.reading-bar {
+  animation: slide 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(200%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -24,9 +24,9 @@ export default function GitHubInput({ onLoad, onError }: {
   }
 
   return (
-    <form onSubmit={submit} className="mt-4 border-2 border-ink p-4">
-      <label htmlFor="github-url" className="text-sm font-semibold">Or open a public GitHub repo</label>
-      <div className="mt-2 flex gap-2">
+    <form onSubmit={submit}>
+      <label htmlFor="github-url" className="text-[22px] font-bold">Or open a public GitHub repo</label>
+      <div className="mt-3 flex gap-2">
         <input
           id="github-url"
           value={url}
@@ -34,13 +34,13 @@ export default function GitHubInput({ onLoad, onError }: {
           placeholder="owner/repo or a github.com link"
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 border border-ink/25 bg-transparent px-2 py-2 font-mono text-xs"
+          className="min-w-0 flex-1 h-12 border-2 border-ink bg-white px-3 text-base"
         />
-        <button type="submit" disabled={busy || !url.trim()} className="bg-ink px-4 font-mono text-xs text-paper disabled:opacity-40">
+        <button type="submit" disabled={busy || !url.trim()} className="btn">
           {busy ? 'Opening…' : 'Open repo'}
         </button>
       </div>
-      <p className="mt-2 text-xs text-dim">Downloads straight from GitHub to this browser.</p>
+      <p className="mt-2 text-dim">Downloads straight from GitHub to this browser.</p>
     </form>
   );
 }

@@ -8,7 +8,7 @@ const config: Config = {
         ink: '#111110',
         paper: '#F5F4EF',
         signal: '#D2361C',
-        dim: '#767672',
+        dim: '#62615B',
       },
       fontFamily: {
         sans: ['"Hanken Grotesk Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
