@@ -1,80 +1,51 @@
 import { describe, it, expect } from 'vitest';
-import { looksBinary, generateDigest } from '../lib/digest';
-import type { FileEntry } from '../lib/types';
+import { generateDigest } from '../lib/digest';
+import { countTokens } from '../lib/tokens';
+import { entry } from './helpers';
 
-function entry(path: string, content: string, type = ''): FileEntry {
-  return { path, file: new File([content], path.split('/').pop()!, { type }) };
-}
+const opts = { maxFileSizeBytes: 1_000_000 };
 
-describe('looksBinary', () => {
-  it('catches common binary extensions', () => {
-    expect(looksBinary('photo.jpg')).toBe(true);
-    expect(looksBinary('photo.jpeg')).toBe(true);
-    expect(looksBinary('scan.pdf')).toBe(true);
-    expect(looksBinary('icon.png')).toBe(true);
-    expect(looksBinary('archive.zip')).toBe(true);
+describe('generateDigest', () => {
+  it('contains the tree and every text file', async () => {
+    const r = await generateDigest([entry('p/b.ts', 'foo bar'), entry('p/a.ts', 'hello world')], opts);
+    expect(r.text).toContain('DIRECTORY STRUCTURE');
+    expect(r.text.indexOf('FILE: p/a.ts')).toBeLessThan(r.text.indexOf('FILE: p/b.ts'));
+    expect(r.fileCount).toBe(2);
+    expect(r.perFile.every((f) => f.tokens > 0)).toBe(true);
   });
 
-  it('does not flag ordinary text/code files', () => {
-    expect(looksBinary('index.ts')).toBe(false);
-    expect(looksBinary('README.md')).toBe(false);
-    expect(looksBinary('data.json')).toBe(false);
+  it('skips binaries, by extension or content, and oversized files, saying why', async () => {
+    const r = await generateDigest(
+      [entry('ok.ts', 'const x = 1;'), entry('logo.png', 'png-bytes'), entry('blob.dat', new Uint8Array([7, 0, 7])), entry('big.ts', 'y'.repeat(50))],
+      { maxFileSizeBytes: 40 }
+    );
+    expect(r.fileCount).toBe(1);
+    expect(r.skipped).toEqual(expect.arrayContaining([
+      { path: 'logo.png', reason: 'binary' }, { path: 'blob.dat', reason: 'binary' }, { path: 'big.ts', reason: 'too large' },
+    ]));
+    expect(r.text).not.toContain('png-bytes');
+    expect(r.text).toContain('big.ts (not included: too large)');
   });
 
-  it('falls back to MIME type for extensions not in the hardcoded list', () => {
-    // .heic isn't in BINARY_EXT, but a real browser reports it as image/heic —
-    // this is the exact gap the extension-only version had.
-    expect(looksBinary('photo.heic', 'image/heic')).toBe(true);
-    expect(looksBinary('clip.mkv', 'video/x-matroska')).toBe(true);
-    expect(looksBinary('unknownfile', 'application/octet-stream')).toBe(true);
+  it('writes Markdown with language tags and fences that survive nested code blocks', async () => {
+    const r = await generateDigest([entry('a.py', 'print(1)'), entry('README.md', 'x\n```js\n1\n```\n')], { ...opts, format: 'markdown' });
+    expect(r.text).toContain('## a.py\n\n```python\nprint(1)\n```');
+    expect(r.text).toContain('````markdown\nx\n```js\n1\n```\n````');
   });
 
-  it('does not false-positive on text MIME types', () => {
-    expect(looksBinary('notes.txt', 'text/plain')).toBe(false);
+  it('reports a total close to tokenizing the finished text', async () => {
+    const r = await generateDigest(Array.from({ length: 20 }, (_, i) => entry(`p/f${i}.ts`, `export const v${i} = ${i};\n`.repeat(20))), opts);
+    expect(Math.abs(r.tokenCount - countTokens(r.text))).toBeLessThan(r.tokenCount * 0.02);
+  });
+
+  it('reports progress up to the end', async () => {
+    const seen: number[] = [];
+    await generateDigest([entry('a.ts'), entry('b.ts'), entry('c.ts')], opts, (done) => seen.push(done));
+    expect(seen).toEqual([1, 2, 3]);
   });
 });
 
-describe('generateDigest — binary handling', () => {
-  it('skips images and PDFs by reason "binary", never dumping their bytes into the output', async () => {
-    const entries = [
-      entry('src/index.ts', 'export const x = 1;', 'text/typescript'),
-      entry('assets/logo.png', 'not-real-png-bytes', 'image/png'),
-      entry('docs/spec.pdf', '%PDF-1.4 fake', 'application/pdf'),
-    ];
-    const result = await generateDigest(entries, { maxFileSizeBytes: 1_000_000 });
-
-    expect(result.skipped).toEqual(
-      expect.arrayContaining([
-        { path: 'assets/logo.png', reason: 'binary' },
-        { path: 'docs/spec.pdf', reason: 'binary' },
-      ])
-    );
-    expect(result.fileCount).toBe(1); // only index.ts actually got read
-    expect(result.text).not.toContain('not-real-png-bytes');
-    expect(result.text).not.toContain('%PDF-1.4');
-    expect(result.text).toContain('export const x = 1;');
-  });
-
-  it('skips an unlisted-extension image via MIME fallback instead of reading it as text', async () => {
-    const entries = [entry('assets/photo.heic', 'binary-garbage-bytes', 'image/heic')];
-    const result = await generateDigest(entries, { maxFileSizeBytes: 1_000_000 });
-
-    expect(result.skipped).toEqual([{ path: 'assets/photo.heic', reason: 'binary' }]);
-    expect(result.text).not.toContain('binary-garbage-bytes');
-  });
-
-  it('skips files over the size limit, separately from binary detection', async () => {
-    const entries = [entry('big.ts', 'x'.repeat(1000), 'text/typescript')];
-    const result = await generateDigest(entries, { maxFileSizeBytes: 10 });
-    expect(result.skipped).toEqual([{ path: 'big.ts', reason: 'too large' }]);
-  });
-
-  it('includes the directory tree and per-file token counts for text files', async () => {
-    const entries = [entry('a.ts', 'hello world'), entry('b.ts', 'foo bar baz')];
-    const result = await generateDigest(entries, { maxFileSizeBytes: 1_000_000 });
-    expect(result.text).toContain('DIRECTORY STRUCTURE');
-    expect(result.text).toContain('FILE: a.ts');
-    expect(result.perFile.map((f) => f.path).sort()).toEqual(['a.ts', 'b.ts']);
-    expect(result.perFile.every((f) => f.tokens > 0)).toBe(true);
-  });
+describe('countTokens', () => {
+  it('counts special-token strings as plain text', () => expect(countTokens('a <|endoftext|> b')).toBeGreaterThan(4));
+  it('copes with one enormous repetitive line', () => expect(countTokens('x'.repeat(400_000))).toBeGreaterThan(0), 10_000);
 });

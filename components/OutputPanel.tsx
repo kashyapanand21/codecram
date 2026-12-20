@@ -1,66 +1,69 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { formatBytes, formatTokens } from '@/lib/format';
+import { copyText, downloadText } from '@/lib/output';
 import type { DigestResult } from '@/lib/types';
 
-export default function OutputPanel({
-  digest, onCopy, onDownload, copied,
-}: {
-  digest: DigestResult | null;
-  onCopy: () => void;
-  onDownload: () => void;
-  copied: boolean;
-}) {
-  const [showBreakdown, setShowBreakdown] = useState(false);
+/** Laying out megabytes of text freezes the page; copy and download always use the full text. */
+const PREVIEW_CHARS = 60_000;
+const BREAKDOWN_ROWS = 100;
+const action = 'border border-ink px-3 py-1.5 font-mono text-xs hover:bg-ink hover:text-paper';
 
-  if (!digest) {
-    return (
-      <div className="flex h-full min-h-[300px] flex-col items-center justify-center px-6 text-center">
-        <p className="font-mono text-xs uppercase tracking-widest text-dim">proof will appear here</p>
-      </div>
-    );
+export default function OutputPanel({ digest, name, isStale = false }: { digest: DigestResult; name: string; isStale?: boolean }) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const largest = useMemo(() => [...digest.perFile].sort((a, b) => b.tokens - a.tokens), [digest]);
+  const cut = digest.text.length > PREVIEW_CHARS;
+
+  async function copy() {
+    setCopyState((await copyText(digest.text)) ? 'copied' : 'failed');
+    setTimeout(() => setCopyState('idle'), 2000);
   }
 
-  const topFiles = [...digest.perFile].sort((a, b) => b.tokens - a.tokens);
-
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <button
-          onClick={() => setShowBreakdown((v) => !v)}
-          className="font-mono text-[11px] text-dim underline decoration-dotted underline-offset-4 hover:text-ink"
-        >
-          {digest.fileCount} files · {formatBytes(digest.totalSize)} · {formatTokens(digest.tokenCount)} tok {showBreakdown ? '▲' : '▾'}
-        </button>
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-xs" data-testid="digest-summary">
+          {digest.fileCount} files, {formatBytes(digest.totalSize)}, {formatTokens(digest.tokenCount)} tokens
+        </p>
         <div className="flex gap-2">
-          <button onClick={onCopy} className="border border-ink px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-ink hover:bg-ink hover:text-paper">
-            {copied ? 'copied' : 'copy'}
+          <button onClick={() => void copy()} className={action}>
+            {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy blocked, use Download' : 'Copy'}
           </button>
-          <button onClick={onDownload} className="border border-ink px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-ink hover:bg-ink hover:text-paper">
-            download
+          <button onClick={() => downloadText(digest.text, name, digest.format)} className={action}>
+            Download .{digest.format === 'markdown' ? 'md' : 'txt'}
           </button>
         </div>
       </div>
 
-      {digest.skipped.length > 0 && (
-        <p className="mb-2 font-mono text-[10.5px] text-signal">{digest.skipped.length} skipped (binary or over size limit)</p>
-      )}
+      {isStale && <p role="status" className="mt-3 text-sm text-signal">Your selection has changed since this digest. Create it again to update.</p>}
 
-      {showBreakdown && (
-        <div className="mb-3 max-h-[140px] overflow-auto border border-ink/15 bg-ink/[0.03] p-2 font-mono text-[11px]">
-          {topFiles.map((f) => (
-            <div key={f.path} className="flex justify-between gap-3 py-0.5 text-dim">
-              <span className="truncate">{f.path}</span>
-              <span className="shrink-0 text-ink">{formatTokens(f.tokens)}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="mt-3 space-y-1 text-sm">
+        <details>
+          <summary className="cursor-pointer">Tokens by file</summary>
+          <ul className="max-h-48 overflow-auto py-2 font-mono text-xs">
+            {largest.slice(0, BREAKDOWN_ROWS).map((f) => (
+              <li key={f.path} className="flex justify-between gap-3 py-0.5"><span className="truncate">{f.path}</span><span>{formatTokens(f.tokens)}</span></li>
+            ))}
+            {largest.length > BREAKDOWN_ROWS && <li className="py-0.5 text-dim">and {largest.length - BREAKDOWN_ROWS} smaller files</li>}
+          </ul>
+        </details>
+        {digest.skipped.length > 0 && (
+          <details>
+            <summary className="cursor-pointer">{digest.skipped.length} left out</summary>
+            <ul className="max-h-48 overflow-auto py-2 font-mono text-xs">
+              {digest.skipped.map((f) => (
+                <li key={f.path} className="flex justify-between gap-3 py-0.5"><span className="truncate">{f.path}</span><span>{f.reason}</span></li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
 
-      <pre className="max-h-[380px] flex-1 overflow-auto whitespace-pre-wrap break-words border-t border-ink/10 pt-3 font-mono text-[12px] leading-relaxed text-ink/85">
-        {digest.text}
+      <pre tabIndex={0} aria-label="Digest preview" className="mt-3 max-h-[420px] overflow-auto whitespace-pre-wrap break-words border-t border-ink/10 pt-3 font-mono text-xs leading-relaxed">
+        {cut ? digest.text.slice(0, PREVIEW_CHARS) : digest.text}
       </pre>
+      {cut && <p className="mt-2 text-xs text-dim">Preview only. Copy and Download give you the whole digest.</p>}
     </div>
   );
 }

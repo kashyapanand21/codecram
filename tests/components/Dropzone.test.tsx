@@ -1,71 +1,70 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Dropzone from '@/components/Dropzone';
 import * as entries from '@/lib/entries';
+import type { LoadedSource } from '@/lib/types';
 
 vi.mock('@/lib/entries', () => ({
-  fromFileList: vi.fn(),
-  fromDataTransferItems: vi.fn(),
+  canPickDirectory: vi.fn(() => false), pickDirectory: vi.fn(), fromFileList: vi.fn(), fromDataTransferItems: vi.fn(),
 }));
+const source: LoadedSource = { name: 'app', entries: [{ path: 'app/a.ts', size: 1 }], unreadable: [] };
+const setup = () => {
+  const onLoad = vi.fn();
+  const onError = vi.fn();
+  render(<Dropzone onLoad={onLoad} onError={onError} />);
+  return { onLoad, onError, button: screen.getByRole('button'), input: screen.getByTestId('folder-input') as HTMLInputElement };
+};
 
 describe('Dropzone', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(entries.canPickDirectory).mockReturnValue(false); });
+  afterEach(cleanup);
+
+  it('opens the hidden input once per click, and from the keyboard', async () => {
+    const { button, input } = setup();
+    const click = vi.spyOn(input, 'click');
+    await userEvent.click(button);
+    expect(click).toHaveBeenCalledTimes(1);
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(click).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the idle prompt initially', () => {
-    render(<Dropzone onFiles={vi.fn()} />);
-    expect(screen.getByText('Place a folder here to begin')).toBeInTheDocument();
+  it('prefers the modern picker, and does nothing if it is closed', async () => {
+    vi.mocked(entries.canPickDirectory).mockReturnValue(true);
+    vi.mocked(entries.pickDirectory).mockResolvedValueOnce(null).mockResolvedValueOnce(source);
+    const { button, onLoad, onError } = setup();
+    await userEvent.click(button);
+    expect(onLoad).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    expect(onLoad).toHaveBeenCalledWith(source);
   });
 
-  it('opens the hidden file input when clicked', async () => {
-    render(<Dropzone onFiles={vi.fn()} />);
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const clickSpy = vi.spyOn(input, 'click');
-    await userEvent.click(screen.getByRole('button'));
-    expect(clickSpy).toHaveBeenCalledTimes(1);
+  it('loads a folder chosen through the input', async () => {
+    vi.mocked(entries.fromFileList).mockReturnValue(source);
+    const { input, onLoad } = setup();
+    fireEvent.change(input, { target: { files: [new File(['x'], 'a.ts')] } });
+    await waitFor(() => expect(onLoad).toHaveBeenCalledWith(source));
   });
 
-  it('passes fromFileList results to onFiles when the input changes', () => {
-    const onFiles = vi.fn();
-    const fakeEntries = [{ path: 'a/b.ts', file: new File(['x'], 'b.ts') }];
-    vi.mocked(entries.fromFileList).mockReturnValue(fakeEntries);
-
-    render(<Dropzone onFiles={onFiles} />);
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [new File(['x'], 'b.ts')], writable: false });
-    fireEvent.change(input);
-
-    expect(entries.fromFileList).toHaveBeenCalled();
-    expect(onFiles).toHaveBeenCalledWith(fakeEntries);
-  });
-
-  it('shows "Reading the folder…" while a drop is being walked, then resolves', async () => {
-    const onFiles = vi.fn();
-    let resolveWalk!: (v: unknown) => void;
-    vi.mocked(entries.fromDataTransferItems).mockReturnValue(
-      new Promise((resolve) => { resolveWalk = resolve; })
-    );
-
-    render(<Dropzone onFiles={onFiles} />);
-    fireEvent.drop(screen.getByRole('button'), { dataTransfer: { items: [{}] } });
-
+  it('shows progress during a drop, then recovers', async () => {
+    let finish!: (s: LoadedSource) => void;
+    vi.mocked(entries.fromDataTransferItems).mockReturnValue(new Promise<LoadedSource>((r) => { finish = r; }));
+    const { button, onLoad } = setup();
+    fireEvent.drop(button, { dataTransfer: { items: [{}] } });
     expect(await screen.findByText('Reading the folder…')).toBeInTheDocument();
-
-    const fakeEntries = [{ path: 'x.ts', file: new File(['y'], 'x.ts') }];
-    resolveWalk(fakeEntries);
-
-    expect(await screen.findByText('Place a folder here to begin')).toBeInTheDocument();
-    expect(onFiles).toHaveBeenCalledWith(fakeEntries);
+    finish(source);
+    expect(await screen.findByText('Drop a folder here')).toBeInTheDocument();
+    expect(onLoad).toHaveBeenCalledWith(source);
   });
 
-  it('ignores a drop with no dataTransfer items', () => {
-    const onFiles = vi.fn();
-    render(<Dropzone onFiles={onFiles} />);
-    fireEvent.drop(screen.getByRole('button'), { dataTransfer: { items: [] } });
-    expect(entries.fromDataTransferItems).not.toHaveBeenCalled();
-    expect(onFiles).not.toHaveBeenCalled();
+  it('never gets stuck on "Reading" when a drop fails', async () => {
+    vi.mocked(entries.fromDataTransferItems).mockRejectedValue(new Error('denied'));
+    const { button, onError } = setup();
+    fireEvent.drop(button, { dataTransfer: { items: [{}] } });
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining('denied')));
+    expect(await screen.findByText('Drop a folder here')).toBeInTheDocument();
   });
 });

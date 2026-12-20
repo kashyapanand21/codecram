@@ -1,82 +1,69 @@
-'use client';
-
-import type { FileEntry, DigestResult } from './types';
+import type { DigestOptions, DigestResult, FileEntry, FileInfo, Progress } from './types';
 import type { WorkerRequest, WorkerResponse } from './worker/protocol';
-import { precomputeTokenCounts as precomputeTokenCountsMainThread } from './tokenCache';
-import { generateDigest as generateDigestMainThread } from './digest';
 
+type Pending = { resolve: (v: never) => void; reject: (e: Error) => void; onProgress?: Progress };
+type NewRequest = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;
+
+const pending = new Map<number, Pending>();
 let worker: Worker | null = null;
+let broken = false;
 let nextId = 1;
 
-function getWorker(): Worker | null {
-  if (typeof Worker === 'undefined') return null; // SSR or unsupported browser
-  if (!worker) {
-    worker = new Worker(new URL('./worker/digest.worker.ts', import.meta.url));
-  }
+/** A worker that fails to load or crashes sends no reply, so everything waiting on it must be released here. */
+function fail(reason: string) {
+  broken = true;
+  worker?.terminate();
+  worker = null;
+  const waiting = [...pending.values()];
+  pending.clear();
+  waiting.forEach((p) => p.reject(new Error(reason)));
+}
+
+function getWorker(): Worker {
+  if (broken || typeof Worker === 'undefined') throw new Error('worker unavailable');
+  if (worker) return worker;
+  worker = new Worker(new URL('./worker/digest.worker.ts', import.meta.url));
+  worker.addEventListener('error', (e) => fail(e.message || 'worker failed'));
+  worker.addEventListener('messageerror', () => fail('worker message failed'));
+  worker.addEventListener('message', ({ data }: MessageEvent<WorkerResponse>) => {
+    const p = pending.get(data.id);
+    if (!p) return;
+    if (data.type === 'progress') { p.onProgress?.(data.done, data.total); return; }
+    pending.delete(data.id);
+    if (data.type === 'error') p.reject(new Error(data.message));
+    else p.resolve(data.result as never);
+  });
   return worker;
 }
 
-function request<TDone extends WorkerResponse['type']>(
-  msg: WorkerRequest,
-  doneType: TDone,
-  onProgress?: (done: number, total: number) => void
-): Promise<Extract<WorkerResponse, { type: TDone }>> {
-  return new Promise((resolve, reject) => {
-    const w = getWorker();
-    if (!w) { reject(new Error('no-worker')); return; }
-
-    function cleanup() {
-      w!.removeEventListener('message', handleMessage);
-      w!.removeEventListener('error', handleError);
+function request<T>(msg: NewRequest, onProgress?: Progress): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = nextId++;
+    const w = getWorker(); // a throw here rejects the promise
+    pending.set(id, { resolve, reject, onProgress });
+    try {
+      w.postMessage({ ...msg, id });
+    } catch (err) {
+      pending.delete(id);
+      throw err;
     }
-
-    function handleError() {
-      cleanup();
-      worker = null; // let the next request try a fresh worker
-      reject(new Error('worker-failed'));
-    }
-
-    function handleMessage(event: MessageEvent<WorkerResponse>) {
-      const res = event.data;
-      if (res.id !== msg.id) return;
-      if (res.type === 'progress') { onProgress?.(res.done, res.total); return; }
-      cleanup();
-      if (res.type === 'error') reject(new Error(res.message));
-      else if (res.type === doneType) resolve(res as Extract<WorkerResponse, { type: TDone }>);
-    }
-
-    w.addEventListener('message', handleMessage);
-    w.addEventListener('error', handleError);
-    w.postMessage(msg);
   });
 }
 
-/** Drop-in replacement for lib/tokenCache.ts's precomputeTokenCounts, off the main thread. */
-export async function precomputeTokenCounts(
-  entries: FileEntry[],
-  onProgress?: (done: number, total: number) => void
-): Promise<Map<string, number>> {
-  const id = nextId++;
+// The fallbacks are imported on demand so the ~2 MB tokenizer stays out of the first page load.
+
+export async function inspectFiles(entries: FileEntry[]): Promise<Map<string, FileInfo>> {
   try {
-    const res = await request({ id, type: 'tokenize', entries }, 'tokenize-done', onProgress);
-    return new Map(res.counts);
+    return await request({ type: 'inspect', entries });
   } catch {
-    // Worker unavailable or failed — fall back to the original main-thread implementation.
-    return precomputeTokenCountsMainThread(entries, onProgress);
+    return (await import('./tokenCache')).inspectFiles(entries);
   }
 }
 
-/** Drop-in replacement for lib/digest.ts's generateDigest, off the main thread. */
-export async function generateDigest(
-  entries: FileEntry[],
-  opts: { maxFileSizeBytes: number },
-  onProgress?: (done: number, total: number) => void
-): Promise<DigestResult> {
-  const id = nextId++;
+export async function generateDigest(entries: FileEntry[], options: DigestOptions, onProgress?: Progress): Promise<DigestResult> {
   try {
-    const res = await request({ id, type: 'digest', entries, maxFileSizeBytes: opts.maxFileSizeBytes }, 'digest-done', onProgress);
-    return res.result;
+    return await request({ type: 'digest', entries, options }, onProgress);
   } catch {
-    return generateDigestMainThread(entries, opts, onProgress);
+    return (await import('./digest')).generateDigest(entries, options, onProgress);
   }
 }

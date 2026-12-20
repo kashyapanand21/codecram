@@ -1,103 +1,119 @@
 'use client';
 
-import type { TreeNode } from '@/lib/types';
+import { useMemo, useState } from 'react';
 import { formatTokens } from '@/lib/format';
+import type { NodeSummary } from '@/lib/summary';
+import type { TreeNode } from '@/lib/types';
 
-function matchesSearch(node: TreeNode, query: string): boolean {
-  if (node.path.toLowerCase().includes(query)) return true;
-  return node.children.some((c) => matchesSearch(c, query));
+const PAGE = 200;
+
+/** Paths to show for a query: matches, everything inside a matching folder, and their ancestors. */
+function searchMatches(root: TreeNode, query: string): Set<string> {
+  const shown = new Set<string>();
+  (function visit(node: TreeNode, inherited: boolean): boolean {
+    const hit = inherited || (node.path !== '' && node.name.toLowerCase().includes(query));
+    let any = hit || (query.includes('/') && node.path.toLowerCase().includes(query));
+    for (const c of node.children) any = visit(c, hit) || any;
+    if (any) shown.add(node.path);
+    return any;
+  })(root, false);
+  return shown;
 }
 
-function tokensFor(node: TreeNode, counts?: Map<string, number>): number | null {
-  if (!counts) return null;
-  let sum = 0;
-  let any = false;
-  for (const p of node.leafPaths) {
-    const t = counts.get(p);
-    if (t !== undefined) { sum += t; any = true; }
-  }
-  return any ? sum : null;
-}
-
-export default function FileTree({
-  node, excluded, onToggle, depth = 0, search, tokenCounts, showIgnored,
-}: {
-  node: TreeNode;
-  excluded: Set<string>;
+interface Props {
+  tree: TreeNode;
+  summaries: ReadonlyMap<string, NodeSummary>;
   onToggle: (node: TreeNode) => void;
-  depth?: number;
   search: string;
-  tokenCounts?: Map<string, number>;
   showIgnored: boolean;
-}) {
+}
+
+export default function FileTree({ tree, summaries, onToggle, search, showIgnored }: Props) {
   const query = search.trim().toLowerCase();
+  const matches = useMemo(() => (query ? searchMatches(tree, query) : null), [tree, query]);
+  const [openOverrides, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
 
-  const visibleChildren = node.children.filter((child) => {
-    if (query && !matchesSearch(child, query)) return false;
-    if (!showIgnored) {
-      const excludedCount = child.leafPaths.filter((p) => excluded.has(p)).length;
-      if (excludedCount === child.leafPaths.length) return false; // fully ignored — hide it, gitingest-style
-    }
-    return true;
-  });
+  const visible = (n: TreeNode) =>
+    (!matches || matches.has(n.path)) && (showIgnored || !summaries.get(n.path)?.ignored);
 
-  if (depth === 0 && visibleChildren.length === 0) {
+  if (!tree.children.some(visible)) {
     return (
-      <p className="font-mono text-[11px] text-dim">
-        Nothing to show — everything here is ignored by default.{' '}
-        <span className="text-dim/70">Turn on &ldquo;show ignored files&rdquo; to see it.</span>
+      <p className="text-sm text-dim">
+        {query ? `No file or folder matches “${search.trim()}”.` : 'Every file here is hidden by the ignore rules. Turn on “Show ignored files” to see them.'}
       </p>
     );
   }
 
+  const ctx: Ctx = {
+    summaries, onToggle, visible,
+    isOpen: (n, depth) => !!matches || (openOverrides.get(n.path) ?? depth < 2),
+    setOpen: (path, open) => setOpen((prev) => new Map(prev).set(path, open)),
+  };
+  return <Level nodes={tree.children} depth={0} ctx={ctx} />;
+}
+
+interface Ctx {
+  summaries: ReadonlyMap<string, NodeSummary>;
+  onToggle: (node: TreeNode) => void;
+  visible: (n: TreeNode) => boolean;
+  isOpen: (n: TreeNode, depth: number) => boolean;
+  setOpen: (path: string, open: boolean) => void;
+}
+
+function Level({ nodes, depth, ctx }: { nodes: TreeNode[]; depth: number; ctx: Ctx }) {
+  const [limit, setLimit] = useState(PAGE);
+  const shown = nodes.filter(ctx.visible);
   return (
-    <ul className={depth === 0 ? 'space-y-0.5' : 'ml-3.5 space-y-0.5 border-l border-ink/10 pl-3'}>
-      {visibleChildren.map((child) => {
-        const excludedCount = child.leafPaths.filter((p) => excluded.has(p)).length;
-        const state = excludedCount === 0 ? 'checked' : excludedCount === child.leafPaths.length ? 'unchecked' : 'partial';
-        const tokens = tokensFor(child, tokenCounts);
-
-        if (child.type === 'folder') {
-          return (
-            <li key={child.path} className="pt-2.5 first:pt-0">
-              <label className="flex cursor-pointer items-baseline gap-2">
-                <input
-                  type="checkbox"
-                  className="mark translate-y-[1px]"
-                  checked={state === 'checked'}
-                  ref={(el) => { if (el) el.indeterminate = state === 'partial'; }}
-                  onChange={() => onToggle(child)}
-                />
-                <span className={`font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] ${state === 'unchecked' ? 'text-dim/60 line-through' : 'text-dim'}`}>
-                  {child.name}
-                </span>
-                {tokens !== null && (
-                  <span className="ml-auto shrink-0 font-mono text-[10px] text-dim">{formatTokens(tokens)}</span>
-                )}
-              </label>
-              {child.children.length > 0 && (
-                <FileTree node={child} excluded={excluded} onToggle={onToggle} depth={depth + 1} search={search} tokenCounts={tokenCounts} showIgnored={showIgnored} />
-              )}
-            </li>
-          );
-        }
-
-        return (
-          <li key={child.path}>
-            <label className="flex cursor-pointer items-center justify-between gap-3 py-0.5">
-              <span className="flex min-w-0 items-center gap-2">
-                <input type="checkbox" className="mark" checked={state === 'checked'} onChange={() => onToggle(child)} />
-                <span className={`truncate font-mono text-[12.5px] ${state === 'unchecked' ? 'text-signal/70 line-through' : 'text-ink'}`}>
-                  {child.name}
-                </span>
-              </span>
-              <span className={`shrink-0 font-mono text-[11px] ${state === 'unchecked' ? 'text-dim/40' : 'text-dim'}`}>
-                {tokens !== null ? formatTokens(tokens) : '—'}
-              </span>
-            </label>
-          </li>
-        );
-      })}
+    <ul className={depth === 0 ? '' : 'ml-[6px] border-l border-ink/10 pl-4'}>
+      {shown.slice(0, limit).map((n) => <Row key={n.path} node={n} depth={depth} ctx={ctx} />)}
+      {shown.length > limit && (
+        <li>
+          <button onClick={() => setLimit(limit + PAGE)} className="py-1 text-xs underline underline-offset-4">
+            Show {Math.min(PAGE, shown.length - limit)} more of {shown.length - limit}
+          </button>
+        </li>
+      )}
     </ul>
+  );
+}
+
+function Row({ node, depth, ctx }: { node: TreeNode; depth: number; ctx: Ctx }) {
+  const s = ctx.summaries.get(node.path);
+  if (!s) return null;
+  const isFolder = node.type === 'folder';
+  const open = isFolder && ctx.isOpen(node, depth);
+  const off = s.state === 'unchecked';
+
+  return (
+    <li>
+      <div className="flex items-center gap-2 py-1">
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            className="mark"
+            checked={s.state === 'checked'}
+            ref={(el) => { if (el) el.indeterminate = s.state === 'partial'; }}
+            onChange={() => ctx.onToggle(node)}
+          />
+          <span title={node.path} className={`truncate font-mono text-[13px] ${isFolder ? 'font-medium' : ''} ${off ? 'text-dim line-through' : 'text-ink'}`}>
+            {node.name}
+          </span>
+        </label>
+        {isFolder && (
+          <button
+            onClick={() => ctx.setOpen(node.path, !open)}
+            aria-expanded={open}
+            aria-label={`${open ? 'Collapse' : 'Expand'} ${node.name}`}
+            className="px-1.5 font-mono text-xs text-dim hover:text-ink"
+          >
+            {open ? '−' : '+'}
+          </button>
+        )}
+        <span className="w-20 shrink-0 text-right font-mono text-xs text-dim">
+          {s.ignored ? 'ignored' : !off && s.note ? s.note : s.tokens !== null ? formatTokens(s.tokens) : ''}
+        </span>
+      </div>
+      {open && <Level nodes={node.children} depth={depth + 1} ctx={ctx} />}
+    </li>
   );
 }

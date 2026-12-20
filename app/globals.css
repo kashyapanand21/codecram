@@ -1,4 +1,3 @@
-@import url('https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,7 +8,7 @@
 }
 
 .font-mono {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
 }
 
 /* Checkbox drawn as a Swiss proof-mark square rather than a native
@@ -69,4 +68,9 @@ input[type='checkbox'].mark:indeterminate::after {
 
 *::-webkit-scrollbar-track {
   background-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #D2361C;
+  outline-offset: 2px;
 }

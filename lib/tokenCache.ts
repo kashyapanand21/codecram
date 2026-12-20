@@ -1,27 +1,12 @@
-import type { FileEntry } from './types';
+import { readInOrder } from './read';
 import { countTokens } from './tokens';
-import { looksBinary, yieldToMain } from './digest';
+import type { FileEntry, FileInfo } from './types';
 
-export async function precomputeTokenCounts(
-  entries: FileEntry[],
-  onProgress?: (done: number, total: number) => void
-): Promise<Map<string, number>> {
-  const counts = new Map<string, number>();
-  let done = 0;
-  for (const entry of entries) {
-    done++;
-    if (onProgress && done % 10 === 0) {
-      onProgress(done, entries.length);
-      await yieldToMain();
-    }
-    if (looksBinary(entry.path, entry.file.type)) continue;
-    try {
-      const text = await entry.file.text();
-      counts.set(entry.path, countTokens(text));
-    } catch {
-      // unreadable — left uncounted, generateDigest reports it as skipped
-    }
-  }
-  onProgress?.(entries.length, entries.length);
-  return counts;
+/** Reads every entry once. Each one gets an answer, so nothing is ever retried in a loop. */
+export async function inspectFiles(entries: FileEntry[]): Promise<Map<string, FileInfo>> {
+  const infos = new Map<string, FileInfo>();
+  await readInOrder(entries, (entry, r) => {
+    infos.set(entry.path, r.status === 'text' ? { status: 'text', tokens: countTokens(r.text) } : r);
+  });
+  return infos;
 }

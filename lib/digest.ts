@@ -1,137 +1,86 @@
-import type { FileEntry, DigestResult } from './types';
+import { languageFor } from './languages';
+import { readInOrder } from './read';
 import { countTokens } from './tokens';
+import type { DigestOptions, DigestResult, FileEntry, Progress } from './types';
 
-const BINARY_EXT = new Set([
-  
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'svg', 'bmp', 'tiff', 'tif',
-  'heic', 'heif', 'avif', 'psd', 'ai',
-
-  'pdf', 'zip', 'tar', 'gz', 'rar', '7z', 'iso', 'dmg',
-  
-  'woff', 'woff2', 'ttf', 'eot', 'otf',
-  
-  'mp4', 'mov', 'mp3', 'wav', 'flac', 'ogg', 'webm', 'mkv', 'avi',
-  
-  'exe', 'dll', 'so', 'class', 'jar', 'wasm', 'apk',
-]);
-
-/**
- * Extension list first (cheap, works even without a File object), then a
- * MIME-type fallback for anything the extension list misses — a .heic or
- * .avif photo, a file with no extension, an extension that isn't in the
- * list yet. Without this fallback, an unlisted binary format would have its
- * raw bytes decoded as UTF-8 "text" and land in the actual digest output.
- */
-export function looksBinary(path: string, mimeType?: string): boolean {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  if (BINARY_EXT.has(ext)) return true;
-  if (mimeType) {
-    if (
-      mimeType.startsWith('image/') ||
-      mimeType.startsWith('video/') ||
-      mimeType.startsWith('audio/') ||
-      mimeType === 'application/pdf' ||
-      mimeType === 'application/zip' ||
-      mimeType === 'application/octet-stream'
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-export function yieldToMain(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-function renderTreeLines(paths: string[]): string[] {
-  type Node = { name: string; children: Map<string, Node> };
-  const root: Node = { name: '', children: new Map() };
-
+function renderTree(paths: string[], notes: Map<string, string>): string {
+  type Node = Map<string, Node>;
+  const root: Node = new Map();
   for (const p of paths) {
     let node = root;
     for (const part of p.split('/')) {
-      if (!node.children.has(part)) node.children.set(part, { name: part, children: new Map() });
-      node = node.children.get(part)!;
+      if (!node.has(part)) node.set(part, new Map());
+      node = node.get(part)!;
     }
   }
-
   const lines: string[] = [];
-  function walk(node: Node, prefix: string) {
-    const kids = Array.from(node.children.values());
-    kids.forEach((child, idx) => {
+  (function walk(node: Node, prefix: string, parent: string) {
+    const kids = [...node];
+    kids.forEach(([name, child], idx) => {
       const last = idx === kids.length - 1;
-      lines.push(`${prefix}${last ? '└── ' : '├── '}${child.name}`);
-      walk(child, `${prefix}${last ? '    ' : '│   '}`);
+      const path = parent ? `${parent}/${name}` : name;
+      const note = notes.get(path);
+      lines.push(`${prefix}${last ? '└── ' : '├── '}${name}${note ? ` (not included: ${note})` : ''}`);
+      walk(child, `${prefix}${last ? '    ' : '│   '}`, path);
     });
-  }
-  walk(root, '');
-  return lines;
+  })(root, '', '');
+  return lines.join('\n');
 }
 
-/**
- * Reads the given (already-filtered) files and produces one concatenated,
- * LLM-ready text digest — a directory tree followed by each file's content.
- * Runs on the main thread but yields periodically so the tab stays responsive.
- */
+/** A fence longer than any run of backticks inside, so file contents can't close it early. */
+function fence(text: string): string {
+  let longest = 0;
+  for (const run of text.match(/`+/g) ?? []) longest = Math.max(longest, run.length);
+  return '`'.repeat(Math.max(3, longest + 1));
+}
+
+function section(path: string, text: string, markdown: boolean): string {
+  if (!markdown) return `FILE: ${path}\n${'-'.repeat(60)}\n${text}\n`;
+  const f = fence(text);
+  return `## ${path}\n\n${f}${languageFor(path)}\n${text}${text.endsWith('\n') || !text ? '' : '\n'}${f}\n`;
+}
+
+/** Turns already-selected files into one LLM-ready text: a directory tree, then each file. */
 export async function generateDigest(
   entries: FileEntry[],
-  opts: { maxFileSizeBytes: number },
-  onProgress?: (done: number, total: number) => void
+  opts: DigestOptions,
+  onProgress?: Progress
 ): Promise<DigestResult> {
+  const format = opts.format ?? 'text';
+  const markdown = format === 'markdown';
+  const sorted = [...entries].sort((a, b) => a.path.localeCompare(b.path));
   const skipped: DigestResult['skipped'] = [];
   const perFile: DigestResult['perFile'] = [];
+  const sections: string[] = [];
   let totalSize = 0;
 
-  const sorted = [...entries].sort((a, b) => a.path.localeCompare(b.path));
+  const readable = sorted.filter((e) => {
+    if (e.size <= opts.maxFileSizeBytes) return true;
+    skipped.push({ path: e.path, reason: 'too large' });
+    return false;
+  });
 
-  const parts: string[] = [];
-  parts.push('DIRECTORY STRUCTURE');
-  parts.push(renderTreeLines(sorted.map((e) => e.path)).join('\n'));
-  parts.push('');
-  parts.push('='.repeat(60));
-  parts.push('');
-
-  let done = 0;
-  for (const entry of sorted) {
-    done++;
-    if (onProgress && done % 5 === 0) {
-      onProgress(done, sorted.length);
-      await yieldToMain();
+  await readInOrder(readable, (entry, r, index) => {
+    onProgress?.(index + 1, readable.length);
+    if (r.status !== 'text') {
+      skipped.push({ path: entry.path, reason: r.status });
+      return;
     }
+    const body = section(entry.path, r.text, markdown);
+    sections.push(body);
+    perFile.push({ path: entry.path, tokens: countTokens(body) });
+    totalSize += entry.size;
+  });
 
-    if (looksBinary(entry.path, entry.file.type)) {
-      skipped.push({ path: entry.path, reason: 'binary' });
-      continue;
-    }
-    if (entry.file.size > opts.maxFileSizeBytes) {
-      skipped.push({ path: entry.path, reason: 'too large' });
-      continue;
-    }
+  const tree = renderTree(sorted.map((e) => e.path), new Map(skipped.map((s) => [s.path, s.reason])));
+  const head = markdown
+    ? `# Directory structure\n\n\`\`\`\n${tree}\n\`\`\`\n\n# Files\n`
+    : `DIRECTORY STRUCTURE\n${tree}\n\n${'='.repeat(60)}\n`;
 
-    let text: string;
-    try {
-      text = await entry.file.text();
-    } catch {
-      skipped.push({ path: entry.path, reason: 'unreadable' });
-      continue;
-    }
-
-    totalSize += entry.file.size;
-    const tokens = countTokens(text);
-    perFile.push({ path: entry.path, tokens });
-
-    parts.push(`FILE: ${entry.path}`);
-    parts.push('-'.repeat(60));
-    parts.push(text);
-    parts.push('');
-  }
-  onProgress?.(sorted.length, sorted.length);
-
-  const text = parts.join('\n');
   return {
-    text,
-    tokenCount: countTokens(text),
+    text: [head, ...sections].join('\n'),
+    format,
+    tokenCount: perFile.reduce((sum, f) => sum + f.tokens, countTokens(head)),
     fileCount: perFile.length,
     totalSize,
     skipped,

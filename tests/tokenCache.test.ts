@@ -1,23 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import { precomputeTokenCounts } from '../lib/tokenCache';
-import type { FileEntry } from '../lib/types';
+import { it, expect } from 'vitest';
+import { inspectFiles } from '../lib/tokenCache';
+import { entry } from './helpers';
 
-function entry(path: string, content: string, type = ''): FileEntry {
-  return { path, file: new File([content], path.split('/').pop()!, { type }) };
-}
-
-describe('precomputeTokenCounts', () => {
-  it('counts tokens for text files', async () => {
-    const counts = await precomputeTokenCounts([entry('a.ts', 'hello world')]);
-    expect(counts.get('a.ts')).toBeGreaterThan(0);
-  });
-
-  it('never counts images/binaries — even unlisted-extension ones via MIME', async () => {
-    const counts = await precomputeTokenCounts([
-      entry('logo.png', 'fake-png-bytes', 'image/png'),
-      entry('photo.heic', 'fake-heic-bytes', 'image/heic'),
-    ]);
-    expect(counts.has('logo.png')).toBe(false);
-    expect(counts.has('photo.heic')).toBe(false);
-  });
+it('gives every file an answer, so nothing is retried forever', async () => {
+  const broken = entry('broken.ts');
+  broken.file!.arrayBuffer = () => Promise.reject(new Error('gone'));
+  const infos = await inspectFiles([entry('a.ts', 'hello world'), entry('logo.png'), entry('blob', new Uint8Array([0])), broken]);
+  expect(infos.get('a.ts')).toEqual({ status: 'text', tokens: 2 });
+  expect([...infos.values()].map((i) => i.status)).toEqual(['text', 'binary', 'binary', 'unreadable']);
 });

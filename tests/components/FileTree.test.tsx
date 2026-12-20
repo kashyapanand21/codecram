@@ -1,69 +1,59 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import FileTree from '@/components/FileTree';
-import type { TreeNode } from '@/lib/types';
+import { buildTree } from '@/lib/buildTree';
+import { summarize } from '@/lib/summary';
+import type { FileInfo } from '@/lib/types';
 
-function makeTree(): TreeNode {
-    return {
-        name: '', path: '', type: 'folder', size: 0,
-        leafPaths: ['src/a.ts', 'src/b.ts', 'README.md'],
-        children: [
-            {
-                name: 'src', path: 'src', type: 'folder', size: 0,
-                leafPaths: ['src/a.ts', 'src/b.ts'],
-                children: [
-                    { name: 'a.ts', path: 'src/a.ts', type: 'file', size: 10, leafPaths: ['src/a.ts'], children: [] },
-                    { name: 'b.ts', path: 'src/b.ts', type: 'file', size: 20, leafPaths: ['src/b.ts'], children: [] },
-                ],
-            },
-            { name: 'README.md', path: 'README.md', type: 'file', size: 5, leafPaths: ['README.md'], children: [] },
-        ],
-    };
+const tree = buildTree(['app/src/a.ts', 'app/src/b.ts', 'app/README.md', 'app/.env'].map((path) => ({ path, size: 10 })));
+const infos = new Map<string, FileInfo>([['app/src/a.ts', { status: 'text', tokens: 5 }], ['app/src/b.ts', { status: 'text', tokens: 7 }]]);
+
+function setup({ struck = [] as string[], search = '', showIgnored = false } = {}) {
+  const onToggle = vi.fn();
+  const summaries = summarize(tree, { ignored: new Set(['app/.env']), struck: new Set(struck) }, infos, 1000);
+  render(<FileTree tree={tree} summaries={summaries} onToggle={onToggle} search={search} showIgnored={showIgnored} />);
+  return { onToggle, box: (name: string) => screen.getByLabelText(name) as HTMLInputElement };
 }
 
 describe('FileTree', () => {
-    it('renders folders and files', () => {
-        render(<FileTree node={makeTree()} excluded={new Set()} onToggle={vi.fn()} search="" showIgnored />);
-        expect(screen.getByText('src')).toBeInTheDocument();
-        expect(screen.getByText('a.ts')).toBeInTheDocument();
-        expect(screen.getByText('README.md')).toBeInTheDocument();
-    });
+  afterEach(cleanup);
 
-    it('marks a folder checkbox indeterminate when only some children are excluded', () => {
-        render(<FileTree node={makeTree()} excluded={new Set(['src/a.ts'])} onToggle={vi.fn()} search="" showIgnored />);
-        const srcCheckbox = screen.getByText('src').closest('label')!.querySelector('input') as HTMLInputElement;
-        expect(srcCheckbox.indeterminate).toBe(true);
-        expect(srcCheckbox.checked).toBe(false);
-    });
-
-    it('calls onToggle with the folder node when its checkbox is clicked', () => {
-        const onToggle = vi.fn();
-        render(<FileTree node={makeTree()} excluded={new Set()} onToggle={onToggle} search="" showIgnored />);
-        const srcCheckbox = screen.getByText('src').closest('label')!.querySelector('input')!;
-        fireEvent.click(srcCheckbox);
-        expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ path: 'src' }));
-    });
-
-    it('hides a fully-excluded node when showIgnored is false', () => {
-        render(
-            <FileTree node={makeTree()} excluded={new Set(['src/a.ts', 'src/b.ts'])} onToggle={vi.fn()} search="" showIgnored={false} />
-        );
-        expect(screen.queryByText('src')).not.toBeInTheDocument();
-        expect(screen.getByText('README.md')).toBeInTheDocument();
-    });
-
-    it('shows the empty-state message when everything is excluded and showIgnored is false', () => {
-        const tree = makeTree();
-        render(<FileTree node={tree} excluded={new Set(tree.leafPaths)} onToggle={vi.fn()} search="" showIgnored={false} />);
-        expect(screen.getByText(/Nothing to show/)).toBeInTheDocument();
-    });
-
-    it('filters by search query, keeping ancestor folders of a match', () => {
-        render(<FileTree node={makeTree()} excluded={new Set()} onToggle={vi.fn()} search="a.ts" showIgnored />);
-        expect(screen.getByText('src')).toBeInTheDocument();
-        expect(screen.getByText('a.ts')).toBeInTheDocument();
-        expect(screen.queryByText('b.ts')).not.toBeInTheDocument();
-        expect(screen.queryByText('README.md')).not.toBeInTheDocument();
-    });
+  it('shows a ticked project even though it contains ignored files', () => {
+    const { box } = setup();
+    expect(box('app').checked).toBe(true);
+    expect(screen.queryByText('.env')).not.toBeInTheDocument();
+  });
+  it('shows ignored files on request', () => {
+    setup({ showIgnored: true });
+    expect(screen.getByText('.env')).toBeInTheDocument();
+  });
+  it('keeps an unticked file visible so it can be ticked again', () => {
+    const { box } = setup({ struck: ['app/src/a.ts'] });
+    expect(box('a.ts').checked).toBe(false);
+    expect(box('src').indeterminate).toBe(true);
+  });
+  it('adds up tokens for selected files only', () => {
+    setup({ struck: ['app/src/a.ts'] });
+    expect(screen.getAllByText('7')).toHaveLength(3); // b.ts, src, app
+  });
+  it('reports which node was toggled, and collapses separately', () => {
+    const { box, onToggle } = setup();
+    fireEvent.click(box('src'));
+    expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ path: 'app/src' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse src' }));
+    expect(screen.queryByText('a.ts')).not.toBeInTheDocument();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+  it('searches files with their folders, and folders with their contents', () => {
+    setup({ search: 'a.ts' });
+    expect(screen.getByText('src')).toBeInTheDocument();
+    expect(screen.queryByText('b.ts')).not.toBeInTheDocument();
+    cleanup();
+    setup({ search: 'src' });
+    expect(screen.getByText('b.ts')).toBeInTheDocument();
+    cleanup();
+    setup({ search: 'zzz' });
+    expect(screen.getByText(/No file or folder matches/)).toBeInTheDocument();
+  });
 });

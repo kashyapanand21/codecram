@@ -7,7 +7,7 @@ export default function Home() {
         <h1 className="font-sans text-5xl font-extrabold tracking-tight text-ink sm:text-6xl">
           CODE<span className="text-signal">C</span>RAM
         </h1>
-        <p className="font-mono text-[11px] leading-relaxed text-dim">VOL. I &mdash; LOCAL EDITION</p>
+        <p className="font-mono text-[11px] leading-relaxed text-dim">LOCAL EDITION</p>
       </div>
       <p className="mb-8 mt-3 max-w-md text-sm text-dim">
         Compile a folder from your disk into a single, well-set reference for language models —
@@ -17,9 +17,8 @@ export default function Home() {
       <IngestTool />
 
       <footer className="mt-10 border-t border-ink/10 pt-4 text-center font-mono text-[10.5px] tracking-wide text-dim">
-        set in Switzer &amp; IBM Plex Mono — nothing opened here is ever uploaded
+        your files are read in this tab and never uploaded
       </footer>
     </main>
   );
 }
-

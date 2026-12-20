@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildTree } from '../lib/buildTree';
-import type { FileEntry } from '../lib/types';
-
-function entry(path: string, content = 'x'): FileEntry {
-  return { path, file: new File([content], path.split('/').pop()!) };
-}
+import { entry } from './helpers';
 
 describe('buildTree', () => {
   it('nests files under their folders', () => {
@@ -42,5 +38,10 @@ describe('buildTree', () => {
     const tree = buildTree([entry('a/one.ts', '12345'), entry('a/two.ts', '1234567890')]);
     const a = tree.children[0];
     expect(a.size).toBe(5 + 10);
+  });
+
+  it('handles folders too large to spread onto the call stack', () => {
+    const entries = Array.from({ length: 200_000 }, (_, i) => ({ path: `r/d${i % 500}/f${i}`, size: 1 }));
+    expect(buildTree(entries).leafPaths).toHaveLength(200_000);
   });
 });
