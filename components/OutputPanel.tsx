@@ -36,7 +36,7 @@ export default function OutputPanel({ digest, name, isStale = false }: { digest:
         </div>
       </div>
 
-      {isStale && <p role="status" className="mt-3 text-sm text-signal">Your selection has changed since this digest. Create it again to update.</p>}
+      {isStale && <p role="status" className="mt-3 text-sm text-flare">Your selection has changed since this digest. Create it again to update.</p>}
 
       <div className="mt-3 space-y-1 text-sm">
         <details>

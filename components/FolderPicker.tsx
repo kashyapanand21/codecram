@@ -143,7 +143,7 @@ function Guide({ asksToUpload, dontShow, onDontShow, onContinue, onClose }: {
                         <p className="text-dim">
                             {asksToUpload ? 'Browsers call it an upload, but your files stay on this computer.' : 'This only lets this tab read the folder. Nothing is uploaded.'}
                         </p>
-                        <div aria-hidden className="mt-3 max-w-[360px] rounded-[10px] border border-ink/20 bg-white p-4 text-sm">
+                        <div aria-hidden className="mt-3 max-w-[360px] rounded-[10px] border border-ink/20 bg-lift p-4 text-sm">
                             <strong>{asksToUpload ? 'Upload all files to this site?' : 'Let site view files?'}</strong>
                             <div className="mt-3 flex justify-end gap-2.5">
                                 <span className="rounded-full bg-ink px-3.5 py-1 text-paper outline outline-[3px] outline-offset-[3px] outline-signal">{button}</span>

@@ -37,7 +37,7 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
                             <li key={s} aria-current={i === step ? 'step' : undefined} className={`-mb-0.5 border-b-4 py-[18px] ${i === step ? 'border-signal font-semibold' : 'border-transparent text-dim'}`}>{s}</li>
                         ))}
                     </ol>
-                    <button onClick={openPalette} className="ml-auto min-h-11 border border-ink/25 bg-white px-3.5 text-dim md:ml-0">
+                    <button onClick={openPalette} className="ml-auto min-h-11 border border-ink/25 bg-lift px-3.5 text-dim md:ml-0">
                         Quick search<kbd className="ml-3.5 hidden font-mono text-[13px] sm:inline">Ctrl K</kbd>
                     </button>
                 </div>
@@ -63,14 +63,14 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
                         placeholder="Filter by name"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="mb-2 h-12 w-full border-2 border-ink bg-white px-3.5 text-base"
+                        className="mb-2 h-12 w-full border-2 border-ink bg-lift px-3.5 text-base"
                     />
                     <FileTree tree={tree} summaries={ingest.summaries} onToggle={ingest.toggle} search={search} showIgnored={showIgnored} />
                 </section>
 
                 <aside
                     aria-label="Digest options"
-                    className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-[auto_auto_1fr] border-t-2 border-ink bg-white lg:sticky lg:inset-auto lg:top-24 lg:flex lg:max-h-[calc(100svh-112px)] lg:flex-col lg:border-2"
+                    className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-[auto_auto_1fr] border-t-2 border-ink bg-lift lg:sticky lg:inset-auto lg:top-24 lg:flex lg:max-h-[calc(100svh-112px)] lg:flex-col lg:border-2"
                 >
                     <div className="row-start-2 bg-signal px-4 py-2.5 text-white lg:px-5 lg:py-5">
                         <p className="text-[26px] font-extrabold leading-none tracking-tight tabular-nums lg:text-6xl">{formatTokens(estimate.tokens)}</p>
@@ -86,7 +86,7 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
                                 id="format"
                                 value={prefs.format}
                                 onChange={(e) => ingest.setPrefs({ format: e.target.value === 'markdown' ? 'markdown' : 'text' })}
-                                className="h-11 border-2 border-ink bg-white px-2"
+                                className="h-11 border-2 border-ink bg-lift px-2"
                             >
                                 <option value="text">Plain text</option>
                                 <option value="markdown">Markdown</option>

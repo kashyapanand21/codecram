@@ -32,7 +32,7 @@ export default function Modal({ open, onClose, label, className = '', children }
 
 export function CloseButton({ onClick }: { onClick: () => void }) {
     return (
-        <button onClick={onClick} aria-label="Close" className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center hover:text-signal">
+        <button onClick={onClick} aria-label="Close" className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center hover:text-flare">
             <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M2 2l14 14M16 2L2 16" /></svg>
         </button>
     );

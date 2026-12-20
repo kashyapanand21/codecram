@@ -34,7 +34,7 @@ export default function GitHubInput({ onLoad, onError }: {
           placeholder="owner/repo or a github.com link"
           autoComplete="off"
           spellCheck={false}
-          className="min-w-0 flex-1 h-12 border-2 border-ink bg-white px-3 text-base"
+          className="min-w-0 flex-1 h-12 border-2 border-ink bg-lift px-3 text-base"
         />
         <button type="submit" disabled={busy || !url.trim()} className="btn">
           {busy ? 'Opening…' : 'Open repo'}

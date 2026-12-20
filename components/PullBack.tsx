@@ -46,7 +46,7 @@ function header(path: string) {
 }`.split('\n');
 const DIGEST = ['DIRECTORY STRUCTURE', ...FILES.map((f) => `  ${f[0]}`), '', 'FILE: src/pack.ts', ...CODE.slice(4, 9)];
 
-const INK = '#111110', PAPER = '#F5F4EF', RED = '#D2361C', DIM = '#62615B';
+const INK = '#F1EFE8', PAPER = '#171614', SHEET = '#22201D', RED = '#C8311A', FLARE = '#FF7A61', DIM = '#AAA79D';
 
 // One sheet, in its own units; the camera scales everything.
 const SHEET_W = 640, SHEET_H = 860, GAP = 70, FONT = 15, LINE = 21, LEFT = 44, TOP = 112, FOCUS = 4;
@@ -109,7 +109,7 @@ function paint(ctx: CanvasRenderingContext2D, W: number, H: number, p: number) {
 
         ctx.fillStyle = 'rgba(70,12,4,.45)';
         ctx.fillRect(x + 9 * s, y + 9 * s, w, h);
-        ctx.fillStyle = i === 0 && p < 0.1 ? PAPER : '#fff';
+        ctx.fillStyle = i === 0 && p < 0.1 ? PAPER : SHEET
         ctx.fillRect(x, y, w, h);
 
         const text = (t: string, yy: number, size: number, color: string, alpha: number) => {
@@ -124,7 +124,7 @@ function paint(ctx: CanvasRenderingContext2D, W: number, H: number, p: number) {
             ctx.globalAlpha = 0.75;
             BARS[i].forEach((bar, j) => {
                 if (!bar) return;
-                ctx.fillStyle = bar[2] ? RED : DIM;
+                ctx.fillStyle = bar[2] ? FLARE : DIM;
                 ctx.fillRect(x + (LEFT + bar[0]) * s, y + (TOP + j * 24) * s, bar[1] * s, Math.max(1, 8 * s));
             });
         } else {
@@ -135,12 +135,12 @@ function paint(ctx: CanvasRenderingContext2D, W: number, H: number, p: number) {
                     if (alpha <= 0) return;
                     text(l, TOP + j * LINE, FONT, l.trim().startsWith('//') ? DIM : INK, alpha);
                     const keyword = l.match(/^\s*(import type|import|export const|export function|const|function|return|for)\b/);
-                    if (keyword) text(keyword[0], TOP + j * LINE, FONT, RED, alpha);
+                    if (keyword) text(keyword[0], TOP + j * LINE, FONT, FLARE, alpha);
                 });
             }
             if (done > 0) {
                 text('shop-api-digest.txt', 66, 34, INK, done);
-                DIGEST.forEach((l, j) => text(l, TOP + j * LINE, FONT, /^[A-Z]{4}/.test(l) ? RED : INK, done));
+                DIGEST.forEach((l, j) => text(l, TOP + j * LINE, FONT, /^[A-Z]{4}/.test(l) ? FLARE : INK, done));
             }
         }
         ctx.globalAlpha = 1;

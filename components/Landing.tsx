@@ -7,7 +7,7 @@ import HistoryList from './HistoryList';
 import PullBack from './PullBack';
 
 export function Logo() {
-    return <span className="text-[22px] font-extrabold tracking-tight">CODE<span className="text-signal">C</span>RAM</span>;
+    return <span className="text-[22px] font-extrabold tracking-tight">CODE<span className="text-flare">C</span>RAM</span>;
 }
 
 const STEPS = [
@@ -36,7 +36,7 @@ export default function Landing({ ingest }: { ingest: Ingest }) {
                                             Pick a project, untick what you don’t need, copy the result. Your files never leave this computer.
                                         </p>
                                     </div>
-                                    <div className={`border-2 border-dashed px-6 py-[3.4svh] text-center transition-colors ${isDragging ? 'border-white bg-signal text-white' : 'border-ink bg-white'}`}>
+                                    <div className={`border-2 border-dashed px-6 py-[3.4svh] text-center transition-colors ${isDragging ? 'border-white bg-signal text-white' : 'border-ink bg-lift'}`}>
                                         <p className="text-[22px] font-bold">Drop your project folder here</p>
                                         <p className="mb-4 mt-1">or pick it from your computer</p>
                                         <button onClick={open} className="btn">Choose a folder</button>
@@ -58,7 +58,7 @@ export default function Landing({ ingest }: { ingest: Ingest }) {
                         <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-10">
                             {STEPS.map((s, i) => (
                                 <li key={s.title} className="border-t-2 border-ink pt-4">
-                                    <span className="text-5xl font-extrabold text-signal">{i + 1}</span>
+                                    <span className="text-5xl font-extrabold text-flare">{i + 1}</span>
                                     <h3 className="mt-3 text-[22px] font-bold">{s.title}</h3>
                                     <p className="mt-1 text-dim">{s.text}</p>
                                 </li>

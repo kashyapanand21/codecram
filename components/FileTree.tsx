@@ -104,7 +104,7 @@ function Row({ node, depth, index, ctx }: { node: TreeNode; depth: number; index
             onClick={() => ctx.setOpen(node.path, !open)}
             aria-expanded={open}
             aria-label={`${open ? 'Collapse' : 'Expand'} ${node.name}`}
-            className="grid h-11 w-11 shrink-0 place-items-center hover:text-signal"
+            className="grid h-11 w-11 shrink-0 place-items-center hover:text-flare"
           >
             <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" className={`transition-transform ${open ? 'rotate-90' : ''}`}><path d="M4 1l6 6-6 6" /></svg>
           </button>

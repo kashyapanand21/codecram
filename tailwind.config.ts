@@ -5,10 +5,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: '#111110',
-        paper: '#F5F4EF',
-        signal: '#D2361C',
-        dim: '#62615B',
+        ink: '#F1EFE8', 
+        paper: '#171614', 
+        lift: '#22201D', 
+        signal: '#C8311A', 
+        flare: '#FF7A61', 
+        dim: '#AAA79D',
       },
       fontFamily: {
         sans: ['"Hanken Grotesk Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],

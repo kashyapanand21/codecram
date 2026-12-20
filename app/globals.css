@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 ::selection {
-  background-color: #D2361C;
-  color: #F5F4EF;
+  background-color: #C8311A;
+  color: #171614;
 }
 
 .font-mono {
@@ -18,7 +18,7 @@ input[type='checkbox'].mark {
   -webkit-appearance: none;
   width: 13px;
   height: 13px;
-  border: 1.5px solid #111110;
+  border: 1.5px solid #F1EFE8;
   border-radius: 0;
   position: relative;
   cursor: pointer;
@@ -26,7 +26,7 @@ input[type='checkbox'].mark {
 }
 
 input[type='checkbox'].mark:checked {
-  background-color: #111110;
+  background-color: #F1EFE8;
 }
 
 input[type='checkbox'].mark:checked::after {
@@ -36,14 +36,14 @@ input[type='checkbox'].mark:checked::after {
   top: -1px;
   width: 4px;
   height: 8px;
-  border: solid #F5F4EF;
+  border: solid #171614;
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
 
 input[type='checkbox'].mark:indeterminate {
   background-color: transparent;
-  border-color: #D2361C;
+  border-color: #C8311A;
 }
 
 input[type='checkbox'].mark:indeterminate::after {
@@ -53,7 +53,7 @@ input[type='checkbox'].mark:indeterminate::after {
   top: 5px;
   width: 7px;
   height: 1.5px;
-  background: #D2361C;
+  background: #C8311A;
 }
 
 *::-webkit-scrollbar {
@@ -71,7 +71,7 @@ input[type='checkbox'].mark:indeterminate::after {
 }
 
 :focus-visible {
-  outline: 2px solid #D2361C;
+  outline: 2px solid #C8311A;
   outline-offset: 2px;
 }
 
@@ -116,10 +116,10 @@ input[type='checkbox'].mark:indeterminate::after {
   max-height: calc(100dvh - 24px);
   margin: auto;
   overflow: auto;
-  border: 2px solid #111110;
-  background: #F5F4EF;
-  color: #111110;
-  box-shadow: 12px 12px 0 #D2361C;
+  border: 2px solid #F1EFE8;
+  background: #171614;
+  color: #F1EFE8;
+  box-shadow: 12px 12px 0 #C8311A;
 }
 
 .modal::backdrop {
@@ -171,4 +171,40 @@ input[type='checkbox'].mark:indeterminate::after {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Dark colours ---------- */
+html {
+  color-scheme: dark;
+  background: #171614;
+}
+
+::selection {
+  color: #fff;
+}
+
+:focus-visible {
+  outline-color: #FF7A61;
+}
+
+input[type='checkbox'].mark:indeterminate {
+  border-color: #FF7A61;
+}
+
+input[type='checkbox'].mark:indeterminate::after {
+  background: #FF7A61;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(241, 239, 232, 0.3);
+}
+
+.btn-light {
+  color: #171614;
+}
+
+.btn-light:hover {
+  border-color: #171614;
+  background: #171614;
+  color: #fff;
 }
