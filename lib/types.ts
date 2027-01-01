@@ -5,6 +5,8 @@ export interface FileEntry {
   file?: File;
   /** Set for files that live in a public GitHub repo. */
   url?: string;
+  /** Git blob identity, used to share a successful content read across passes. */
+  sha?: string;
 }
 
 /** Everything a "pick a folder / drop / GitHub URL" action produces. */

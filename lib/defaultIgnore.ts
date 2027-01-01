@@ -39,8 +39,21 @@ bun.lockb
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 id_rsa
 id_ed25519
+id_ecdsa
+.npmrc
+.netrc
+.pypirc
+.envrc
+*.tfvars
+*.tfstate
+credentials.json
+service-account*.json
 
 # images, fonts, media, archives
 *.png

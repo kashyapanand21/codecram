@@ -42,6 +42,7 @@ async function openFolder(page: Page) {
 }
 const create = (page: Page) => page.getByRole('button', { name: /Create digest/ });
 const preview = (page: Page) => page.getByLabel('Digest preview');
+const closeDigest = (page: Page) => page.getByRole('dialog', { name: 'Your digest' }).getByRole('button', { name: 'Close' }).click();
 
 test('folder to digest, with the right files in it', async ({ page }) => {
   const requests: string[] = [];
@@ -60,10 +61,13 @@ test('folder to digest, with the right files in it', async ({ page }) => {
 test('boxes and patterns stay in sync, and a changed selection is flagged', async ({ page }) => {
   await openFolder(page);
   await create(page).click();
+  await closeDigest(page);
   await page.getByLabel('src', { exact: true }).click();
   await expect(page.getByLabel('Exclude')).toHaveValue('/src/\n');
   await expect(create(page)).toHaveText('Create digest from 2 files');
+  await page.getByRole('button', { name: 'View digest' }).click();
   await expect(page.getByText(/selection has changed/)).toBeVisible();
+  await closeDigest(page);
   await page.getByLabel('Exclude').fill('*.md');
   await expect(page.getByLabel('README.md')).not.toBeChecked();
   await expect(page.getByLabel('src', { exact: true })).toBeChecked();
@@ -115,7 +119,8 @@ test('modern picker: skips junk folders, and history can reopen the folder', asy
     };
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Drop a folder here/ }).click();
+  await page.getByRole('button', { name: 'Choose a folder' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('2 found')).toBeVisible();
   await page.getByRole('checkbox', { name: 'old.py' }).click();
   await create(page).click();
@@ -158,6 +163,7 @@ test('GitHub repo', async ({ page }) => {
   await page.getByRole('button', { name: 'Open repo' }).click();
   await create(page).click();
   await expect(preview(page)).toContainText('package main');
+  await closeDigest(page);
   await page.getByRole('button', { name: 'Choose another folder' }).click();
   await page.getByLabel(/public GitHub repo/).fill('not a repo');
   await page.getByRole('button', { name: 'Open repo' }).click();

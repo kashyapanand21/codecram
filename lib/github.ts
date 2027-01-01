@@ -35,7 +35,7 @@ async function api<T>(path: string): Promise<T | null> {
   throw new Error(`GitHub answered with an error (${res.status}). Try again in a moment.`);
 }
 
-interface GitTree { truncated: boolean; tree: { path: string; type: string; mode: string; size?: number }[] }
+interface GitTree { truncated: boolean; tree: { path: string; type: string; mode: string; size?: number; sha?: string }[] }
 
 /** Runs in the browser: requests go straight to GitHub, through nobody else. */
 export async function fromGitHub(input: string): Promise<LoadedSource> {
@@ -67,6 +67,7 @@ export async function fromGitHub(input: string): Promise<LoadedSource> {
     .map((f) => ({
       path: `${ref.repo}/${f.path}`,
       size: f.size ?? 0,
+      sha: f.sha,
       url: `https://raw.githubusercontent.com/${ref.owner}/${ref.repo}/${encodePath(branch)}/${encodePath(f.path)}`,
     }))
     .filter((e) => !isHardIgnored(e.path));

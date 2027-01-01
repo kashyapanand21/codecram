@@ -66,9 +66,11 @@ export default function FolderPicker({ onLoad, onError, children }: {
     const latestRead = useRef(read);
     useEffect(() => { latestRead.current = read; });
     useEffect(() => {
-        const over = (e: DragEvent) => { e.preventDefault(); setDragging(true); };
+        const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+        const over = (e: DragEvent) => { if (hasFiles(e)) { e.preventDefault(); setDragging(true); } };
         const leave = (e: DragEvent) => { if (!e.relatedTarget) setDragging(false); };
         const drop = (e: DragEvent) => {
+            if (!hasFiles(e)) return;
             e.preventDefault();
             setDragging(false);
             const items = e.dataTransfer?.items;

@@ -17,12 +17,28 @@ const COUNT_BATCH = 100;
 
 interface Prefs { ignoreText: string; maxSizeKB: number; format: DigestFormat; keepHistory: boolean }
 const DEFAULT_PREFS: Prefs = { ignoreText: DEFAULT_IGNORE_TEXT, maxSizeKB: 300, format: 'text', keepHistory: true };
+// The exact list shipped before the expanded secrets defaults. Treat persisted copies as defaults.
+const PREVIOUS_DEFAULT_IGNORE_TEXT = DEFAULT_IGNORE_TEXT
+  .replace('*.p12\n*.pfx\n*.jks\n*.keystore\n', '')
+  .replace('id_ecdsa\n.npmrc\n.netrc\n.pypirc\n.envrc\n*.tfvars\n*.tfstate\ncredentials.json\nservice-account*.json\n', '');
+
+export function resolveIgnoreText(saved: unknown): string {
+  return typeof saved === 'string' && saved !== DEFAULT_IGNORE_TEXT && saved !== PREVIOUS_DEFAULT_IGNORE_TEXT
+    ? saved
+    : DEFAULT_IGNORE_TEXT;
+}
+
+export function prefsForStorage(prefs: Prefs): Partial<Prefs> {
+  const saved: Partial<Prefs> = { ...prefs };
+  if (saved.ignoreText === DEFAULT_IGNORE_TEXT) delete saved.ignoreText;
+  return saved;
+}
 
 function readPrefs(): Prefs {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
     return {
-      ignoreText: typeof saved.ignoreText === 'string' ? saved.ignoreText : DEFAULT_PREFS.ignoreText,
+      ignoreText: resolveIgnoreText(saved.ignoreText),
       maxSizeKB: Number.isFinite(saved.maxSizeKB) ? saved.maxSizeKB : DEFAULT_PREFS.maxSizeKB,
       format: saved.format === 'markdown' ? 'markdown' : 'text',
       keepHistory: saved.keepHistory !== false,
@@ -57,7 +73,9 @@ export function useIngest() {
   useEffect(() => { setPrefs(readPrefs()); }, []);
   useEffect(() => {
     if (!prefsReady.current) { prefsReady.current = true; return; }
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* storage blocked: prefs last for this visit */ }
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(prefsForStorage(prefs)));
+    } catch { /* storage blocked: prefs last for this visit */ }
   }, [prefs]);
 
   const entries = loaded?.source.entries;

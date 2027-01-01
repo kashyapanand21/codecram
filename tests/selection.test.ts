@@ -14,6 +14,10 @@ describe('default rules', () => {
     expect(ignoredBy(['a/dist/x.js', 'a/package-lock.json', 'a/.env', 'a/.env.local', 'a/.env.example', 'a/src/i.ts']))
       .toEqual(['a/.env', 'a/.env.local', 'a/dist/x.js', 'a/package-lock.json']);
   });
+  it('ignores common credential and infrastructure secret files', () => {
+    const names = ['.npmrc', '.netrc', '.pypirc', '.envrc', 'client.p12', 'client.pfx', 'signing.jks', 'release.keystore', 'id_ecdsa', 'prod.tfvars', 'terraform.tfstate', 'credentials.json', 'service-account-prod.json'];
+    expect(ignoredBy(names.map((name) => `app/${name}`))).toEqual(names.map((name) => `app/${name}`).sort());
+  });
   it('does not ignore everything when the chosen folder itself is called build', () => {
     expect(ignoredBy(['build/src/i.ts', 'build/dist/x.js'])).toEqual(['build/dist/x.js']);
   });

@@ -21,6 +21,17 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
 
     useEffect(() => { window.scrollTo(0, 0); }, []);
     useEffect(() => { if (digest) setShowDigest(true); }, [digest]);
+    useEffect(() => {
+        const stopFileNavigation = (event: DragEvent) => {
+            if (Array.from(event.dataTransfer?.types ?? []).includes('Files')) event.preventDefault();
+        };
+        window.addEventListener('dragover', stopFileNavigation);
+        window.addEventListener('drop', stopFileNavigation);
+        return () => {
+            window.removeEventListener('dragover', stopFileNavigation);
+            window.removeEventListener('drop', stopFileNavigation);
+        };
+    }, []);
 
     const openPalette = useCallback(() => setShowPalette(true), []);
     const create = () => { if (estimate.files > 0 && !progress) void ingest.generate(); };
@@ -98,6 +109,7 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
                         <button onClick={create} disabled={estimate.files === 0 || !!progress} className="btn w-full !px-2">
                             {progress ? `Reading ${progress.done} of ${progress.total}…` : <>Create digest<span className="hidden sm:inline">&nbsp;from {files}</span></>}
                         </button>
+                        {digest && <button onClick={() => setShowDigest(true)} className="mt-2 min-h-10 w-full border-2 border-ink px-2 font-semibold">View digest</button>}
                     </div>
                 </aside>
             </main>
@@ -111,7 +123,7 @@ export default function Workspace({ ingest, source, tree }: { ingest: Ingest; so
                         </div>
                         <CloseButton onClick={() => setShowDigest(false)} />
                     </div>
-                    {digest && <OutputPanel digest={digest} name={source.name} />}
+                    {digest && <OutputPanel digest={digest} name={source.name} isStale={ingest.isStale} />}
                 </div>
             </Modal>
 

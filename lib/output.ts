@@ -10,7 +10,7 @@ export async function copyText(text: string): Promise<boolean> {
     area.value = text;
     area.style.position = 'fixed';
     area.style.opacity = '0';
-    document.body.append(area);
+    (document.querySelector('dialog[open]') ?? document.body).append(area);
     area.select();
     try {
       return document.execCommand('copy');
